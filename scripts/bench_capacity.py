@@ -34,6 +34,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
+import contextlib  # noqa: E402
+
 from agentcrew.api.server import ApiServer  # noqa: E402
 from agentcrew.config import Settings  # noqa: E402
 
@@ -56,10 +58,8 @@ async def _http_json(port: int, method: str, path: str, payload: dict | None = N
     await writer.drain()
     raw = await reader.read()
     writer.close()
-    try:
+    with contextlib.suppress(ConnectionError, OSError):
         await writer.wait_closed()
-    except (ConnectionError, OSError):
-        pass
     head_bytes, _, body = raw.partition(b"\r\n\r\n")
     first = head_bytes.split(b"\r\n", 1)[0].decode("latin-1", "replace")
     parts = first.split(" ")

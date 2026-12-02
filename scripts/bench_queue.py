@@ -30,6 +30,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
+import contextlib  # noqa: E402
+
 from agentcrew.api.server import ApiServer  # noqa: E402
 from agentcrew.config import Settings  # noqa: E402
 from agentcrew.runtime.queue import RunQueue  # noqa: E402
@@ -49,10 +51,8 @@ async def _http_json(port: int, method: str, path: str, payload: dict | None = N
     await writer.drain()
     raw = await reader.read()
     writer.close()
-    try:
+    with contextlib.suppress(ConnectionError, OSError):
         await writer.wait_closed()
-    except (ConnectionError, OSError):
-        pass
     head_bytes, _, body = raw.partition(b"\r\n\r\n")
     first = head_bytes.split(b"\r\n", 1)[0].decode("latin-1", "replace")
     parts = first.split(" ")
@@ -66,17 +66,14 @@ async def _http_json(port: int, method: str, path: str, payload: dict | None = N
 
 def _workers(env: dict[str, str], queue_dir: Path, output_dir: Path,
              count: int, concurrency: int) -> list[subprocess.Popen]:
-    procs = []
-    for _ in range(count):
-        procs.append(subprocess.Popen(
-            [sys.executable, "main.py", "worker",
-             "--queue-dir", str(queue_dir), "--output-dir", str(output_dir),
-             "--once", "--auto", "--mock",
-             "--concurrency", str(concurrency), "--poll-seconds", "0.2"],
-            cwd=REPO, env=env,
-            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-        ))
-    return procs
+    return [subprocess.Popen(
+        [sys.executable, "main.py", "worker",
+         "--queue-dir", str(queue_dir), "--output-dir", str(output_dir),
+         "--once", "--auto", "--mock",
+         "--concurrency", str(concurrency), "--poll-seconds", "0.2"],
+        cwd=REPO, env=env,
+        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+    ) for _ in range(count)]
 
 
 async def measure(port: int, queue: RunQueue, *, runs: int, timeout_s: float):

@@ -211,7 +211,7 @@ config 解析去重（R66e）、`main.py` 3388→~700 行拆进 `cli/` 九模块
 | 指标 | 当前值 |
 | --- | --- |
 | 全量测试 | **R71 后最新全量 3677 passed / 0 failed / 6 skipped / 0 error**（197 文件 / 50 批次 / 407.4s，Windows 本机 `scripts/test.py`，`.venv` Python 3.12；`test_default_export_does_not_emit_switches` 一轮噪音失败，单跑 + 跑器复检 4/4 全绿，判环境噪音与 R71 无关）。R70 后为 3656（196 文件 / 49 批次 / 498.0s）；N1-N2 后为 3632（435.9s）；阶段 3 后为 3626（503.4s）；R69 后为 3612（530.5s）。6 个 skip 沿用跑器结果，其中 4 个 docker 真容器用例由 CI 覆盖 |
-| 静态检查 | N1-N2 后重跑 `ruff check agentcrew/ tests/`：**All checks passed**；`mypy agentcrew`：**160 文件零错误**（Windows / Python 3.12.16） |
+| 静态检查 | R71 起全仓 `ruff check .`（CI 口径，ruff 0.17.3）：**All checks passed**——顺带清了 R70 遗留的 CI 债：`scripts/*` 5 个脚本 7 处 PERF/SIM/E402（R70 推送后 CI 即红在 ruff，本轮修复；`_short_detail` 重写经 400×4 新旧对拍严格等价）。`mypy agentcrew`：**160 文件零错误**（Windows / `.venv` Python 3.12） |
 | 预设样例 | 3 套（`todo` 混合并发 / `linear` 严格串行 / `hierarchy` 两层并行），均 0 失败 0 阻塞 |
 | 性能 | 峰值并发 1→2→4→4（= 图宽度），达效率 100%（理论上限 1.65×） |
 | 稳定性 | 同进程 20 连跑 20/20 成功，RSS −2.3%、句柄 +1、线程不增长 |
@@ -4236,7 +4236,10 @@ API_ROUTES 自动 +4 + Studio 单测七例。定向回归 **146 + 25 + 68 passed
 `test_default_export_does_not_emit_switches` 一轮噪音失败，单跑 + 跑器复检 4/4 全绿
 ——机器上有并发评测进程，判环境噪音，与本轮改动无涉）。
 
-**提交链**：后端契约片 → 编码/aria 修复片 → Studio 弹窗片 → 本文回填。
+**提交链**：后端契约片 → 编码/aria 修复片 → Studio 弹窗片 → 本文回填。推送后复核
+CI 发现 **R70 起 CI 就红在 `ruff check .`**（`scripts/*` 7 处既有 lint，R64 后无人
+重跑全仓 ruff；本项目惯常只跑 `ruff check agentcrew tests/` 而 CI 跑全仓），R71
+顺手清账：5 个脚本 lint-only 修复（对拍验证等价）+ 状态行更新，一并推送复跑。
 
 **未覆盖（诚实边界）**：companion 弹窗未做 Markdown 预览渲染（刻意保持纯文本编辑，
 与 orca 的「plain files」心智一致）；O3（GitHub 事件触发，需真实 webhook 联调）与

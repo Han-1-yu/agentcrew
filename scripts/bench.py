@@ -533,14 +533,14 @@ def render_report(
         "| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: "
         "| ---: | ---: | ---: | ---: | ---: |",
     ]
-    for s in summaries:
-        lines.append(
-            f"| {s.level} | {s.runs} | {s.success_rate:.0%} | {s.wall_mean:.3f} | "
-            f"{s.wall_p50:.3f} | {s.wall_p95:.3f} | {s.plan_phase:.3f} | "
-            f"{s.task_phase:.3f} | {s.peak_concurrency} | {s.mean_concurrency:.2f} | "
-            f"{s.speedup:.2f}× | {s.task_speedup:.2f}× | {s.efficiency:.0%} | "
-            f"{s.llm_calls:.0f} | ${s.cost_usd:.4f} |"
-        )
+    lines.extend(
+        f"| {s.level} | {s.runs} | {s.success_rate:.0%} | {s.wall_mean:.3f} | "
+        f"{s.wall_p50:.3f} | {s.wall_p95:.3f} | {s.plan_phase:.3f} | "
+        f"{s.task_phase:.3f} | {s.peak_concurrency} | {s.mean_concurrency:.2f} | "
+        f"{s.speedup:.2f}× | {s.task_speedup:.2f}× | {s.efficiency:.0%} | "
+        f"{s.llm_calls:.0f} | ${s.cost_usd:.4f} |"
+        for s in summaries
+    )
 
     lines += ["", "## 二、阈值判定", "", "| 检查项 | 结果 |", "| --- | :---: |"]
     for name, passed in checks.items():

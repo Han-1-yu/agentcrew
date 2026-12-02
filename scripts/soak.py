@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import ctypes
 import gc
 import json
@@ -133,10 +134,8 @@ def process_snapshot() -> tuple[float | None, int | None]:
         rss = usage.ru_maxrss / 1024.0  # Linux 单位是 KB
     except (ImportError, OSError):
         pass
-    try:  # pragma: no cover - POSIX
+    with contextlib.suppress(OSError):  # pragma: no cover - POSIX
         handles = len(os.listdir("/proc/self/fd"))
-    except OSError:
-        pass
     return rss, handles
 
 

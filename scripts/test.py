@@ -231,11 +231,12 @@ def _short_detail(output: str, limit: int = 6) -> list[str]:
     lines: list[str] = []
     for line in output.splitlines():
         stripped = line.strip()
-        if stripped.startswith(("FAILED ", "ERROR ")):
-            lines.append(stripped[:160])
-        elif "Fatal Python error" in stripped or "Windows fatal exception" in stripped:
-            lines.append(stripped[:160])
-        elif stripped.startswith("E   ") and len(lines) < limit:
+        # 三个原始分支体相同（SIM114 合并）：前两类必摘，E 类受 limit 保护——
+        # 合并条件后语义与原 if/elif 链完全一致。
+        if (stripped.startswith(("FAILED ", "ERROR "))
+                or "Fatal Python error" in stripped
+                or "Windows fatal exception" in stripped
+                or (stripped.startswith("E   ") and len(lines) < limit)):
             lines.append(stripped[:160])
         if len(lines) >= limit:
             break
