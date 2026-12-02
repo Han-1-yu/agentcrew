@@ -232,6 +232,11 @@ API_ROUTES: tuple[tuple[str, str], ...] = (
     ("GET", "/flows/{name}"),
     ("DELETE", "/flows/{name}"),
     ("POST", "/flows/validate"),
+    # R71 O2-FE：执行体人格 / 记忆 companion（SOUL.md / MEMORY.md）读写。
+    # Markdown 是唯一事实源：这里只做「平台内编辑入口」，注入仍走 R70 的
+    # read_companion（下一次 run / 工厂刷新生效）。
+    ("GET", "/profiles/{key}/companion/{kind}"),
+    ("PUT", "/profiles/{key}/companion/{kind}"),
     # C8：入站 Webhook 触发（认证方式是 HMAC 签名，见 _webhook_trigger）
     ("POST", "/webhooks/trigger"),
 )
@@ -656,6 +661,11 @@ class ApiServer:
         # A5：/providers 目录与 /providers/{name}/models
         if segments and segments[0] == "providers":
             await self._handle_providers_get(segments, writer)
+            return
+        # R71 O2-FE：/profiles/{key}/companion/{kind}
+        if (len(segments) == 4 and segments[0] == "profiles"
+                and segments[2] == "companion"):
+            await self._get_companion(segments[1], segments[3], writer)
             return
         if len(segments) == 3 and segments[0] == "runs":
             run_id, action = segments[1], segments[2]
@@ -1969,6 +1979,68 @@ class ApiServer:
             return
         await self._send_json(writer, 200, {"deleted": name})
 
+    # ── R71 O2-FE：执行体人格 / 记忆 companion（SOUL.md / MEMORY.md）─────────
+
+    async def _get_companion(
+        self, key: str, kind: str, writer: asyncio.StreamWriter,
+    ) -> None:
+        """``GET /profiles/{key}/companion/{kind}``：原始全文 + 截断状态。"""
+        if self._settings is None:
+            await self._send_json(writer, 503, {"error": "server 未配置 Settings"})
+            return
+        from agentcrew.profiles.service import (
+            CompanionNotFoundError,
+            companion_document,
+        )
+        from agentcrew.profiles.store import ProfileStoreError
+
+        try:
+            payload = companion_document(self._settings, key, kind)
+        except CompanionNotFoundError as exc:
+            await self._send_json(writer, 404, {"error": str(exc)})
+            return
+        except ProfileStoreError as exc:
+            await self._send_json(writer, 400, {"error": str(exc)})
+            return
+        await self._send_json(writer, 200, payload)
+
+    async def _put_companion(
+        self, key: str, kind: str, body: bytes, writer: asyncio.StreamWriter,
+    ) -> None:
+        """``PUT /profiles/{key}/companion/{kind}``：body ``{"text": ...}``。
+
+        超限拒绝（400）、档案不存在 404、原子写 + .bak（写失败旧文件原样
+        保留）。保存只改文件——注入发生在下一次 run 的工厂刷新，这里不触碰
+        任何运行中的 run。
+        """
+        if self._settings is None:
+            await self._send_json(writer, 503, {"error": "server 未配置 Settings"})
+            return
+        try:
+            data = json.loads(body.decode("utf-8")) if body else {}
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            await self._send_json(writer, 400, {"error": "invalid JSON"})
+            return
+        if not isinstance(data, dict):
+            await self._send_json(writer, 400, {"error": "body 必须是 JSON 对象"})
+            return
+        text = data.get("text")
+        if not isinstance(text, str):
+            await self._send_json(writer, 400, {"error": "缺少 text 字段（字符串）"})
+            return
+        from agentcrew.profiles.service import CompanionNotFoundError, save_companion
+        from agentcrew.profiles.store import ProfileStoreError
+
+        try:
+            payload = save_companion(text, self._settings, key, kind)
+        except CompanionNotFoundError as exc:
+            await self._send_json(writer, 404, {"error": str(exc)})
+            return
+        except ProfileStoreError as exc:
+            await self._send_json(writer, 400, {"error": str(exc)})
+            return
+        await self._send_json(writer, 200, payload)
+
     # ── R25：密钥管理（RBAC）──────────────────────────────────────────────
 
     def _key_store(self) -> Any:
@@ -2361,6 +2433,11 @@ class ApiServer:
         segments = [s for s in path.split("/") if s]
         if len(segments) == 3 and segments[0] == "runs" and segments[2] == "model":
             await self._put_model(segments[1], body, writer)
+            return
+        # R71 O2-FE：/profiles/{key}/companion/{kind}
+        if (len(segments) == 4 and segments[0] == "profiles"
+                and segments[2] == "companion"):
+            await self._put_companion(segments[1], segments[3], body, writer)
             return
         await self._send_json(writer, 404, {"error": "Not Found"})
 

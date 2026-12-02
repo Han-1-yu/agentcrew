@@ -104,6 +104,9 @@ def test_store_reloads_when_file_changes(tmp_path):
     ("POST", "/keys", "keys:write"),
     ("GET", "/tools", "tools:read"),
     ("POST", "/tools/read_file/test", "tools:test"),
+    # R71 O2-FE：companion 读属配置只读，写与模型切换同级（admin）
+    ("GET", "/profiles/fast/companion/SOUL", "config:read"),
+    ("PUT", "/profiles/fast/companion/MEMORY", "runs:admin"),
     ("GET", "/health", None),
 ])
 def test_required_scope_table(method, path, scope):

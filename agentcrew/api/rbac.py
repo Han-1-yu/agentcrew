@@ -418,6 +418,10 @@ _ROUTE_SCOPES: tuple[tuple[str, str, str], ...] = (
     ("GET", r"^/flows/[^/]+$", SCOPE_RUNS_READ),
     ("POST", r"^/flows/validate$", SCOPE_RUNS_READ),
     ("DELETE", r"^/flows/[^/]+$", SCOPE_RUNS_ADMIN),
+    # R71 O2-FE：人格 / 记忆是执行体配置——读属配置只读；写会改变所有后续
+    # run 的提示词，与运行时模型切换同级（admin），漏登记 = 登录即可改。
+    ("GET", r"^/profiles/[^/]+/companion/[^/]+$", SCOPE_CONFIG_READ),
+    ("PUT", r"^/profiles/[^/]+/companion/[^/]+$", SCOPE_RUNS_ADMIN),
     ("GET", r"^/keys$", SCOPE_KEYS_READ),
     ("POST", r"^/keys$", SCOPE_KEYS_WRITE),
     ("DELETE", r"^/keys/[^/]+$", SCOPE_KEYS_WRITE),

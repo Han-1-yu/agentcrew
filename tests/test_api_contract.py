@@ -37,6 +37,10 @@ _PROBE_PATH_VARS = {
     "{task_id}": "T-contract-probe",
     "{guidance_id}": "GD-contract-probe",
     "{name}": "__no_such_provider__",
+    # R71：key 用合法格式但不存在的档案名（探测只触发 400/404/503，不写盘）；
+    # kind 用合法值，让探测走进 handler 而不是停在路径校验。
+    "{key}": "contract-probe",
+    "{kind}": "SOUL",
 }
 
 # ── 清单 ↔ 契约（纯文件比对，不起服务） ────────────────────────────────────

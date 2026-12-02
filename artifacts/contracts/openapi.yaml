@@ -1597,6 +1597,127 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 
+  /profiles/{key}/companion/{kind}:
+    get:
+      tags: [profiles]
+      summary: R71 读取执行体人格 / 记忆 companion（SOUL.md / MEMORY.md）
+      description: |
+        返回 `agents.d/<key>.<kind>.md` 的**原始全文**（不截断——编辑需要全文）、
+        字符数与「注入时是否会被截断」标记。文件缺失 / 为空 → `exists=false`、
+        `text=""`（空 = 关闭态，提示词逐字不变）。Markdown 是唯一事实源：
+        平台外编辑同样有效，下一次 run（工厂刷新）生效。需要 `config:read`。
+      parameters:
+        - in: path
+          name: key
+          required: true
+          schema: { type: string }
+          description: 执行体档案 key（小写字母开头，同 agents.d 文件名）
+        - in: path
+          name: kind
+          required: true
+          schema: { type: string, enum: [SOUL, MEMORY] }
+      responses:
+        '200':
+          description: companion 内容与状态
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [key, kind, text, chars, truncated, max_chars, exists, path, profiles_dir]
+                properties:
+                  key: { type: string }
+                  kind: { type: string, enum: [SOUL, MEMORY] }
+                  text: { type: string, description: 原始全文（未截断） }
+                  chars: { type: integer, description: 原始字符数 }
+                  truncated: { type: boolean, description: 超过上限、注入提示词时会被截断 }
+                  max_chars: { type: integer, description: 单份 companion 字符上限（6000） }
+                  exists: { type: boolean, description: 文件是否存在且非空 }
+                  path: { type: string, description: companion 文件绝对路径 }
+                  profiles_dir: { type: string, description: 档案目录绝对路径 }
+        '400':
+          description: key / kind 非法
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 没有这个执行体档案
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: 服务端未配置 Settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    put:
+      tags: [profiles]
+      summary: R71 保存执行体人格 / 记忆 companion
+      description: |
+        body `{"text": "<Markdown 全文>"}`。超过 6000 字符 → 400（不静默截断：
+        静默截断会让用户以为全文生效）。空文本合法 = 清空（空文件 = 关闭态）。
+        覆盖前留一份 `<file>.bak`；原子写入，写失败旧文件原样保留（回滚）。
+        保存后下一次 run（工厂刷新）生效。需要 `runs:admin`。
+      parameters:
+        - in: path
+          name: key
+          required: true
+          schema: { type: string }
+        - in: path
+          name: kind
+          required: true
+          schema: { type: string, enum: [SOUL, MEMORY] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, description: Markdown 全文（≤ 6000 字符） }
+      responses:
+        '200':
+          description: 已保存
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, key, kind, chars, path, created]
+                properties:
+                  ok: { type: boolean }
+                  key: { type: string }
+                  kind: { type: string, enum: [SOUL, MEMORY] }
+                  chars: { type: integer }
+                  path: { type: string }
+                  created: { type: boolean, description: 此前文件不存在 = 新建 }
+        '400':
+          description: body 非法 / 超过字符上限 / key / kind 非法
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 缺少 runs:admin 作用域
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 没有这个执行体档案
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: 服务端未配置 Settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
   /webhooks/trigger:
     post:
       tags: [runs]

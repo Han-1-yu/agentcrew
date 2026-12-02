@@ -16,13 +16,17 @@ import yaml
 
 from agentcrew.config import Settings
 from agentcrew.profiles.store import (
+    COMPANION_MAX_CHARS,
     ProfileStoreError,
+    _backup,
+    companion_path,
     delete_profile_file,
     effective_profiles_dir,
     parse_profile_document,
     profile_sources,
     save_profile_file,
     scan_profiles_dir,
+    validate_profile_key,
 )
 from agentcrew.roles.binding import (
     AgentProfile,
@@ -31,7 +35,7 @@ from agentcrew.roles.binding import (
     validate_bindings,
 )
 from agentcrew.roles.catalog import RoleCatalog
-from agentcrew.utils.files import atomic_write_bytes
+from agentcrew.utils.files import atomic_write_bytes, atomic_write_text, read_text
 
 
 def config_path(settings: Settings | None = None) -> Path:
@@ -463,6 +467,95 @@ def delete_profile(
         "warning": (
             f"agentcrew.yaml 里还有同名档案 {key}，删除后它将重新生效"
             if revealed else ""),
+    }
+
+
+# ── R71 O2-FE：companion 读写（Studio 人格 / 记忆编辑入口）─────────────────
+
+
+class CompanionNotFoundError(ProfileStoreError):
+    """执行体档案不存在。
+
+    与「输入非法」分开：API 层把前者映射 404、后者映射 400——混在一个
+    异常里会让客户端分不清「该改输入」还是「档案已经没了」。
+    """
+
+
+def _companion_target(settings: Settings, key: str, kind: str) -> tuple[Path, Path]:
+    """companion 读写的公共校验：key 格式 / kind / 档案存在性。
+
+    返回 ``(档案目录, 文件路径)``。目录解析与 ``save_profiles`` 同一口径
+    （显式 ``profiles_dir`` 优先，否则配置文件同级 ``agents.d/``）。
+    """
+    directory = Path(settings.profiles_dir or effective_profiles_dir(
+        config_path=config_path(settings)))
+    path = companion_path(directory, key, kind)
+    normalized = validate_profile_key(key)
+    if normalized not in settings.agent_profiles:
+        raise CompanionNotFoundError(f"没有这个执行体档案：{normalized}")
+    return directory, path
+
+
+def companion_document(settings: Settings, key: str, kind: str) -> dict[str, Any]:
+    """读取 companion **原始全文**与状态（编辑 UI 用）。
+
+    与 :func:`~agentcrew.profiles.store.read_companion` 的分工：后者服务于
+    提示词注入（截断到上限、读失败静默置空）；这里服务于人——编辑需要全文，
+    读失败必须如实报错，截断只作为状态标记（``truncated``）告知。
+    文件缺失 / 为空 → ``exists=False``、``text=""``（空 = 关闭态）。
+    """
+    directory, path = _companion_target(settings, key, kind)
+    try:
+        text = read_text(path)
+    except FileNotFoundError:
+        text = ""
+    except OSError as exc:
+        raise ProfileStoreError(f"读取 companion 失败：{path}（{exc}）") from exc
+    chars = len(text)
+    return {
+        "key": validate_profile_key(key),
+        "kind": kind,
+        "text": text,
+        "chars": chars,
+        "truncated": chars > COMPANION_MAX_CHARS,
+        "max_chars": COMPANION_MAX_CHARS,
+        "exists": bool(text.strip()),
+        "path": str(path),
+        "profiles_dir": str(directory),
+    }
+
+
+def save_companion(
+    text: str, settings: Settings, key: str, kind: str,
+) -> dict[str, Any]:
+    """校验并原子写入一份 companion；覆盖前留 ``.bak``，写失败旧文件原样保留。
+
+    - 超过字符上限 → 拒绝（不静默截断：那会让用户以为全文生效）；
+    - 空文本合法 = 清空（空文件 = 关闭态，与 R70 注入语义一致）；
+    - 原文一字不动地落盘（Markdown 是唯一事实源，不做 normalize）。
+    """
+    if not isinstance(text, str):
+        raise ProfileStoreError("text 必须是字符串（Markdown 全文）")
+    if len(text) > COMPANION_MAX_CHARS:
+        raise ProfileStoreError(
+            f"companion 超出字符上限：{len(text)} > {COMPANION_MAX_CHARS}；"
+            "请精简后再保存（注入提示词时也会按此上限截断）")
+    directory, path = _companion_target(settings, key, kind)
+    created = not path.is_file()
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        if not created:
+            _backup(path)
+        atomic_write_text(path, text)
+    except OSError as exc:
+        raise ProfileStoreError(f"写入 companion 失败：{path}（{exc}）") from exc
+    return {
+        "ok": True,
+        "key": validate_profile_key(key),
+        "kind": kind,
+        "chars": len(text),
+        "path": str(path),
+        "created": created,
     }
 
 
