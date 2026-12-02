@@ -109,6 +109,60 @@ function run(win) {
       .then(r => !!(r && r.ok && r.data && Array.isArray(r.data.triggers)))`);
     check('2c3. 定时任务触发历史 IPC 返回数组结构', !!historyOk, JSON.stringify({ historyOk }));
 
+    // 2c4. R71 O2-FE：人格 / 记忆入口 —— 临时建一份档案，从卡片打开 companion
+    //      弹窗；演示态（未配 API 地址）必须诚实降级：出指引、禁用编辑，
+    //      不假装可保存。结束后删掉临时档案并还原 agents.d（若此前不存在）。
+    const agentsDir = path.join(__dirname, '..', 'agents.d');
+    const agentsDirExisted = fs.existsSync(agentsDir);
+    const probeKey = 'e2e-companion-probe';
+    const created = await js(`window.studio.agentsSave({
+      text: JSON.stringify({ key: '${probeKey}', title: 'E2E 探针', description: 'companion 入口临时档案' }),
+      force: true }).then(r => ({ ok: !!(r && r.ok), error: (r && r.error) || '' }))`);
+    await js(`document.querySelector('.nav-item[data-nav="profiles"]')?.click()`);
+    let cardReady = false;
+    for (let i = 0; i < 30; i++) {
+      cardReady = await js(`!!document.querySelector('.pf-card[data-key="${probeKey}"]')`);
+      if (cardReady) break;
+      await sleep(500);
+    }
+    // 注意选择器用 title 而不是 aria-label：h() 对非 on/data 键走 property 赋值，
+    // aria-label 是否反射成属性依内核而异，title 的反射是稳定的。
+    const btnFound = await js(`!!document.querySelector('.pf-card[data-key="${probeKey}"] .pf-card-actions button[title^="人格与记忆"]')`);
+    await js(`document.querySelector('.pf-card[data-key="${probeKey}"] .pf-card-actions button[title^="人格与记忆"]')?.click()`);
+    // 等诚实横幅出现：apiBaseUrl 已配但后端不可达时，两路 GET 各要等满
+    // 8s 超时才会汇成横幅（未配 apiBaseUrl 则瞬时就出）。最多再等 25s。
+    let companionOk = { mounted: false };
+    for (let i = 0; i < 50; i++) {
+      companionOk = await js(`(() => {
+        const dlg = document.querySelector('.pf-companion');
+        if (!dlg) return { mounted: false };
+        const banner = dlg.querySelector('.pf-companion-banner');
+        const area = dlg.querySelector('#pf-companion-text');
+        const save = dlg.querySelector('#pf-companion-save');
+        return {
+          mounted: true,
+          tabs: dlg.querySelectorAll('[data-companion-tab]').length === 2,
+          honest: !!banner && !banner.classList.contains('hidden')
+            && banner.textContent.includes('API 地址'),
+          disabled: !!area && area.disabled && !!save && save.disabled,
+        };
+      })()`);
+      if (companionOk && companionOk.honest) break;
+      await sleep(500);
+    }
+    await shot('01c-人格与记忆弹窗');
+    check('2c4. 人格/记忆弹窗：演示态诚实降级（指引 + 禁用编辑，不假装可保存）',
+      !!(created && created.ok && cardReady && btnFound && companionOk
+        && companionOk.mounted && companionOk.tabs
+        && companionOk.honest && companionOk.disabled),
+      JSON.stringify({ created, cardReady, btnFound, companionOk }));
+    await js(`document.querySelector('.pf-companion .modal-actions .btn')?.click()`);
+    await sleep(300);
+    await js(`window.studio.agentsDelete({ key: '${probeKey}', force: true })`);
+    if (!agentsDirExisted) {
+      try { fs.rmSync(agentsDir, { recursive: true, force: true }); } catch { /* 非致命 */ }
+    }
+
 
     // 2d. 对话页：消息流渲染（用户目标气泡 + 任务气泡）
     await js(`document.querySelector('.nav-item[data-nav="conversation"]')?.click()`);

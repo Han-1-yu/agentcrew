@@ -1,0 +1,52 @@
+/* 人格 / 记忆 companion 弹窗（R71 O2-FE）：页签 + 编辑区 + 字数 / 状态行。
+   与 profiles-editor.css 同一套令牌；独立分片便于按 feature 回收。 */
+.pf-companion { display: flex; flex-direction: column; gap: var(--sp-3); }
+.pf-companion-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.pf-companion-tab {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 12px; border-radius: var(--r-pill);
+  background: var(--bg-subtle); border: 0.5px solid var(--border);
+  color: var(--text-sub); font: inherit; font-size: var(--fs-xs); cursor: pointer;
+}
+.pf-companion-tab:hover { color: var(--accent-text); border-color: var(--accent-border-soft); }
+.pf-companion-tab.is-active {
+  background: var(--accent-bg-soft); border-color: var(--accent-border-med);
+  color: var(--accent-text); font-weight: 600;
+}
+.pf-companion-dirty { color: var(--warn-text); font-size: 9px; line-height: 1; }
+.pf-companion-tab-count {
+  font-size: 10px; color: var(--text-ter);
+  background: var(--bg-inset); border-radius: var(--r-pill); padding: 1px 6px;
+}
+.pf-companion-tab.is-active .pf-companion-tab-count { color: var(--accent-text); }
+.pf-companion-hint { margin: 0; font-size: 11px; color: var(--text-ter); line-height: 1.5; }
+.pf-companion-banner {
+  padding: 8px 10px; border-radius: var(--r-xs);
+  background: var(--warn-bg); border: 0.5px solid var(--warn-border-soft);
+}
+.pf-companion-banner.hidden { display: none; }
+.pf-companion-banner-line {
+  display: flex; align-items: flex-start; gap: 6px;
+  font-size: var(--fs-xs); color: var(--warn-text); line-height: 1.55;
+}
+.pf-companion-banner-line svg { flex: none; margin-top: 2px; }
+.pf-companion-text {
+  resize: vertical; min-height: 220px; line-height: 1.6;
+  font-family: var(--font-mono); font-size: var(--fs-sm);
+}
+.pf-companion-foot {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--sp-3); flex-wrap: wrap; min-height: 18px;
+}
+.pf-companion-count { font-size: 11px; color: var(--text-ter); font-variant-numeric: tabular-nums; }
+.pf-companion-count.is-over { color: var(--error-text); font-weight: 650; }
+.pf-companion-status {
+  display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  font-size: 10.5px; color: var(--text-ter); min-width: 0;
+}
+.pf-companion-status .mono {
+  max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  direction: rtl; text-align: left;
+}
+.pf-companion-status-note { color: var(--text-ter); }
+.pf-companion-status-note.is-warn { color: var(--warn-text); }

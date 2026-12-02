@@ -60,6 +60,7 @@
 @import './features/schedules.css';
 @import './features/profiles.css';
 @import './features/profiles-editor.css';
+@import './features/profiles-companion.css';
 @import './features/guidance.css';
 
 /* 收尾 */

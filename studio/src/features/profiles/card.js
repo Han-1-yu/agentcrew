@@ -48,7 +48,7 @@ function budgetText(profile) {
 
 function profileCard(profile, {
   usage = null, usageUnavailable = false, roles = [], issues = 0,
-  onEdit, onDuplicate, onDelete, onCopy, onExport,
+  onEdit, onDuplicate, onDelete, onCopy, onExport, onCompanion,
 } = {}) {
   const bindings = [];
   for (const role of roles) {
@@ -128,6 +128,8 @@ function profileCard(profile, {
   bindingRow,
   h('footer', { class: 'pf-card-actions' },
     actionButton('edit', '编辑', () => onEdit && onEdit(profile)),
+    actionButton('book', '人格与记忆（SOUL.md / MEMORY.md）',
+      () => onCompanion && onCompanion(profile)),
     actionButton('copy', '复制为新档案', () => onDuplicate && onDuplicate(profile)),
     actionButton('download', '复制 YAML', () => onCopy && onCopy(profile)),
     actionButton('trash', '删除', () => onDelete && onDelete(profile), {

@@ -131,6 +131,28 @@ async function run() {
         send(409, { error: '工具执行未开启' });
         return;
       }
+      // R71 O2-FE：人格 / 记忆 companion 的读写契约
+      if (url === '/profiles/writer/companion/SOUL' && method === 'GET') {
+        send(200, {
+          key: 'writer', kind: 'SOUL', text: '先给结论再给细节。', chars: 9,
+          truncated: false, max_chars: 6000, exists: true,
+          path: '/tmp/agents.d/writer.SOUL.md', profiles_dir: '/tmp/agents.d',
+        });
+        return;
+      }
+      if (url === '/profiles/writer/companion/SOUL' && method === 'PUT') {
+        let text = '';
+        try { text = String(JSON.parse(raw).text || ''); } catch { /* 下面按超限/非法分流 */ }
+        if (text.length > 6000) {
+          send(400, { error: `companion 超出字符上限：${text.length} > 6000` });
+          return;
+        }
+        send(200, {
+          ok: true, key: 'writer', kind: 'SOUL', chars: text.length,
+          path: '/tmp/agents.d/writer.SOUL.md', created: false,
+        });
+        return;
+      }
       send(404, {});
     });
   });
@@ -256,12 +278,34 @@ async function run() {
     const refused = await call('/tools/web_fetch/test', json({ args: {} }));
     check('工具执行未开启 → 409 如实带回（不装成功）',
       refused.ok === false && refused.status === 409, refused);
+
+    // ---- R71 O2-FE：人格 / 记忆 companion 新增三断言 ----
+    const soul = await call('/profiles/writer/companion/SOUL');
+    check('GET companion → 全文与截断状态可读',
+      soul.ok === true && soul.data && soul.data.text === '先给结论再给细节。'
+        && soul.data.chars === 9 && soul.data.truncated === false
+        && soul.data.max_chars === 6000, soul);
+
+    const companionSaved = await call('/profiles/writer/companion/SOUL',
+      { ...json({ text: '改过的人格' }), method: 'PUT' });
+    const saveReq = requests.find(
+      (r) => r.method === 'PUT' && r.url === '/profiles/writer/companion/SOUL');
+    check('PUT companion → 200 且请求体带 text 全文',
+      companionSaved.ok === true && companionSaved.data && companionSaved.data.ok === true
+        && !!saveReq && JSON.parse(saveReq.body).text === '改过的人格', companionSaved);
+
+    const overlong = await call('/profiles/writer/companion/SOUL',
+      { ...json({ text: 'x'.repeat(6001) }), method: 'PUT' });
+    check('companion 超限 → 400 如实带回（不静默截断）',
+      overlong.ok === false && overlong.status === 400
+        && String(overlong.error || '').includes('超出字符上限'), overlong);
   } else {
     check('Key 加密保存（本机不支持 safeStorage，跳过认证链）', true, 'skipped');
     check('带 Key → REST 返回数据（跳过）', true, 'skipped');
     for (const name of ['指引列表', '指引写入', '指引撤回', '压缩拒绝', '回滚预览',
       'guidance 直发对账', '审批自动 resume 409', 'REST 创建单发', '输入框分流判定',
-      '工具清单', '工具试跑', '工具未开启 409']) {
+      '工具清单', '工具试跑', '工具未开启 409',
+      'companion 读取', 'companion 保存', 'companion 超限 400']) {
       check(`${name}（跳过）`, true, 'skipped');
     }
   }

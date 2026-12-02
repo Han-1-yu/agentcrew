@@ -19,6 +19,7 @@ import { confirmAction } from '../../ui/modal.js';
 import { toast } from '../../ui/toast.js';
 
 import { profileCard } from './card.js';
+import { openCompanionDialog } from './companion.js';
 import { diagnosticsPanel } from './diagnostics.js';
 import { openProfileEditor } from './editor.js';
 import { icon } from './icons.js';
@@ -138,6 +139,7 @@ function renderList() {
       onDuplicate: () => openEditor(profile, 'duplicate'),
       onDelete: handleDelete,
       onCopy: handleCopy,
+      onCompanion: () => openCompanionDialog(profile),
     }));
   }
   slot.appendChild(grid);
