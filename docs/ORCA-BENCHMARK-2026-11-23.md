@@ -96,7 +96,7 @@
 | 编号 | 借鉴项 | 对应 | 优先级 | 本轮 | 理由 / 边界 |
 |---|---|---|---|---|---|
 | O1 | **任务级工作区隔离** | F8/F3 | P0 | ✅ 已落地 `52553aa` | 并发 agentic 任务共享 cwd 是真隐患（互相踩草稿/依赖安装）；隔离 + 上游产物播种即可，git worktree 作后续可选后端 |
-| O2 | **SOUL.md / MEMORY.md** | F15 | P0 | ✅ 已落地 `4b6ab12` | 与 R69 档案天然互补；纯文件、平台外可编辑正是 orca 的精髓；空文件=零变化 |
+| O2 | **SOUL.md / MEMORY.md** | F15 | P0 | ✅ 已落地 `4b6ab12`；Studio 编辑入口 O2-FE 已于 R71 落地（见 §5.4） | 与 R69 档案天然互补；纯文件、平台外可编辑正是 orca 的精髓；空文件=零变化 |
 | O3 | GitHub 事件触发适配器 | F14/F7/F10 | P1 | ⏭ | 在 C8 入站 webhook 上识别 `X-GitHub-Event`（issues/PR/check_suite）→ 目标模板；需真实 webhook 联调，下一轮 |
 | O4 | 行级评审批注 → 定向返工 | F6 | P1 | ⏭ | 审批 `decision.comment`（交接表 I4）+ 产物预览行锚点批注注入返工上下文；动审批状态机与前端，单独一轮 |
 | O5 | git worktree 后端 + diff 交付 | F8/F7 | P2 | ⏭ | O1 的可选升级：配 `workspace_repo` 时按任务 `git worktree add`，T-FINAL 产 diff/commit message 草稿；依赖 git 环境与清理策略 |
@@ -183,6 +183,25 @@
 | 验证 | 定向回归 252 + 103 passed；`ruff` 全绿；`mypy agentcrew` 160 文件零错误；全量 **3656 passed / 0 failed / 6 skipped / 0 error**（196 文件 / 49 批次 / 498.0s，基线 3632 + 新增 24） |
 | 既有约束（测试暴露） | 同一 run 内两个任务**不能声明同一产物路径**（`ArtifactStore` 冲突校验，R3 起就有）；并发隔离测试因此用两个不同路径——这是引擎的正确约束，不是隔离的缺陷 |
 | 默认关证据 | 关闭态不建 `tasks/`、不发 `task_workspace_isolated`、cwd 与提示词逐字不变；SOUL/MEMORY 空文件时 system 拼接逐字不变（黄金断言） |
+
+### 5.4 R71 补记（2026-12-02）：O2-FE 落地
+
+第二轮续做 O2-FE（Studio 执行体人格/记忆编辑入口），O2 至此闭环：
+
+- 后端契约先行新增 `GET/PUT /profiles/{key}/companion/{kind}`（`api/server.py` +
+  `artifacts/contracts/openapi.yaml` + `test_api_contract.py` 探测变量 +
+  RBAC：读 `config:read`、写 `runs:admin`）；服务层 `companion_document` /
+  `save_companion`：编辑读**原始全文**（截断只作状态标记，注入侧仍按 R70 截断），
+  保存超 6000 字符**拒绝**而非静默截断、覆盖前留 `.bak`、原子写失败旧文件不动。
+- Studio 档案卡片新增「人格与记忆」入口 → 双页签弹窗：字数 / 截断状态 /
+  文件路径 / 未创建提示 / 超限拦截 / 保存 toast；**一份都读不到时禁用编辑**
+  （未配 API、后端不可达、档案已删统一诚实降级，不让人盲改）。
+- 实测揪出并修掉两个既有缺陷：中文 Windows 下 CLI `--save -` 的 stdin 被
+  ANSI（GBK）解码导致中文档案必坏（`catalog.py` 改为显式 UTF-8 读字节 +
+  Studio 子进程统一 `PYTHONUTF8`）；`h()` 对 `aria-*` 走属性赋值不反射成
+  属性，屏幕阅读器与属性选择器都看不见（已改 setAttribute）。
+- 验证：详见 `PROJECT-STATE.md` §3.119。差距矩阵中 O3（GitHub 事件触发）
+  与 O4（行级批注返工）仍按计划留作后续轮。
 
 ---
 

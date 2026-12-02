@@ -267,19 +267,46 @@ CLI 入口；本页把「清单 / 开关口径 / 单工具试跑」搬到桌面�
 - **边界**：内联卡只针对对话页当前选中的 run；卡里不支持写审批意见（决定是纯动作）；
   裁决后对话流补「已裁决」要等 SSE 的 `approval_decided`，本轮未改实时通道。
 
+## V18-FE 档案页「人格与记忆」编辑弹窗（R71 O2-FE，2026-12-02）
+
+- **入口**：执行体档案卡片新增「人格与记忆」按钮 → 弹窗双页签（`SOUL.md` /
+  `MEMORY.md`），对应 R70 的 companion 文件——Markdown 是唯一事实源，保存只写
+  `agents.d/<key>.<kind>.md`，下一次 run（工厂刷新）生效。
+- **契约走 REST**：`GET/PUT /profiles/{key}/companion/{kind}`（后端 `api/server.py`，
+  openapi + test_api_contract 锁定；读需 `config:read`、写需 `runs:admin`）。
+  编辑读的是**原始全文**：超过 6000 字符只标记「注入时会被截断」，保存则**拒绝**
+  超限而不是静默截断；覆盖前自动留 `.bak`，原子写失败旧文件原样保留。
+- **诚实降级**：一份 companion 都读不到（未配 API 地址 / 后端不可达 / 档案已删）
+  时横幅解释原因、textarea 与保存全部禁用——不知道文件现状就不让人盲改；
+  单页签失败只影响该页签，另一份照常编辑。
+- **顺带修的两个既有缺陷**：① 中文 Windows 上 CLI `agents --save -` 的 stdin 被
+  ANSI(GBK) 解码，中文档案内容必坏（`catalog.py` 显式 UTF-8 读字节，Studio 侧
+  子进程统一 `PYTHONUTF8`，`test_profile_store` 加 bytes-stdin 回归钉住）；
+  ② `lib/dom.js` 的 `h()` 对 `aria-*` 走 property 赋值不反射成属性（Chromium 实测），
+  屏幕阅读器看不见——改为 `setAttribute`，全站卡片按钮的可访问名从此真实存在。
+- **回归**：`check` **141 模块 / 57 分片**；`test:unit` **174/174**（新增 `profile-companion`
+  七例：字数/超限/空态、保存前本地拦截不发请求、URL 与请求体形状、错误解释文案）；
+  `verify:api` **24/24**（新增 companion 读/存/超限 400 三断言）；`e2e` **53/53**
+  （新增 2c4：临时档案卡片 → 弹窗 → 演示态诚实降级，用完即删并还原 agents.d）；
+  `selftest` 16/16（10b 进程口径改准：只数本仓库 `main.py` 子进程，不再被机器上
+  无关 Python 误伤）；`visual:update` 重建 25 张后 `visual` **25/25**。
+- **边界**：弹窗不做 Markdown 预览渲染（保持「纯文本 + 平台外编辑器」心智，
+  与 orca 一致）；companion 的删除入口未做（清空保存 = 关闭态，够用）；
+  YAML 档案编辑仍走 `agents --save`，两条通道互不触碰对方的文件。
+
 ## 自测
 
 ```bash
 npm run check        # 结构护栏：分层、导入完整性、单文件体量、入口收敛（秒级，无需 GUI）
-npm run e2e          # 端到端：15 页导航（含回滚重跑/流程库/工具试跑）/ 详情与产物摘要 / 运行切换 / 新建运行 / 成本 / 供应商全链路 / 命令面板 / 通知中心 / 快捷键录制 / 数据统计 / 事件范围 / 定时任务表单 / 侧栏折叠与开发者菜单 / 内联审批降级（52 项）
+npm run e2e          # 端到端：15 页导航（含回滚重跑/流程库/工具试跑）/ 详情与产物摘要 / 运行切换 / 新建运行 / 成本 / 供应商全链路 / 命令面板 / 通知中心 / 快捷键录制 / 数据统计 / 事件范围 / 定时任务表单 / 侧栏折叠与开发者菜单 / 内联审批降级 / 人格记忆弹窗诚实降级（53 项）
 npm run selftest     # 真实 UI 驱动一次 --mock 运行：列表 → 看板 → 事件 → 产物 → 设置 → 启动/取消（16 项）
-npm run verify:api          # 后端 API 代理：认证头 + SSE 帧 + C10 指引/R62 rewind/审批自动 resume/REST 创建/工具试跑的 REST 路径（21 项，无需 GUI / 无需真后端）
+npm run verify:api          # 后端 API 代理：认证头 + SSE 帧 + C10 指引/R62 rewind/审批自动 resume/REST 创建/工具试跑/companion 读存的 REST 路径（24 项，无需 GUI / 无需真后端）
 npm run verify:transitions  # 状态切换：演示→真实运行 / 快速连点切 run / 单通道纪律（11 项）
-npm run visual              # 视觉回归：把 e2e 的 24 张截图与本机基线比对（版式/配色变了会失败）
+npm run visual              # 视觉回归：把 e2e 的 25 张截图与本机基线比对（版式/配色变了会失败）
 ```
 
 `verify:api` 自带一个要求 Bearer 认证的假后端，覆盖的是**可选的 HTTP API 通道**（e2e / selftest
-都跑在默认的「CLI + 文件监听」路径上，碰不到它）。当前 21 项里，除认证头注入与 SSE 命名帧外，
+都跑在默认的「CLI + 文件监听」路径上，碰不到它）。当前 24 项里，除认证头注入与 SSE 命名帧外，
 还逐条验证 `GET/POST /runs/{id}/guidance`、`DELETE .../guidance/{item_id}`、运行中压缩返回 409、
 `POST /runs/{id}/rewind` 的 dry-run 影响集、`GET /tools` 与 `POST /tools/{name}/test`（含
 「工具执行未开启 → 409」不被包装成成功）——调用时必须按 preload 的形状传 `{ path, options }`，

@@ -1,14 +1,31 @@
 # AgentCrew 项目状态
 
-> **最后更新：2026-11-23** · 本文是仓库**唯一状态源**。
-> 历次交接文档、验收/审查/测试报告、一次性工作提示词已在本日汇总并入本文后删除，
+> **最后更新：2026-12-02** · 本文是仓库**唯一状态源**。
+> 历次交接文档、验收/审查/测试报告、一次性工作提示词已汇总并入本文后删除，
 > 原文备份见 `.workbuddy/archive/reports-2026-11-02/`（git 亦可通过历史恢复）。
 
 ---
 
 ## 0. 一句话现状
 
-**最新一轮（2026-11-23）：R70 Orca 对标——任务级工作区隔离 + SOUL/MEMORY**
+**最新一轮（2026-12-02）：R71 Studio O2-FE——人格/记忆编辑入口 + companion REST 契约**
+—— 续 R70 豆包中断的路线图，把 Orca F15「Bot Memory in Markdown」在 Studio 里补到
+闭环：**契约先行**新增 `GET/PUT /profiles/{key}/companion/{kind}`（API_ROUTES +
+openapi.yaml + test_api_contract 三处同步；读 `config:read`、写 `runs:admin`），服务层
+`companion_document`（编辑读原始全文、截断只作状态）与 `save_companion`（超 6000 字符
+拒绝而非静默截断、覆盖前 `.bak`、原子写失败旧文件不动）；档案卡片长出「人格与记忆」
+双页签弹窗（字数/截断/路径/未创建状态，**一份都读不到就禁用编辑**——未配 API、后端
+不可达、档案已删统一诚实降级）。顺带修掉两个既有缺陷：中文 Windows 下 CLI
+`agents --save -` stdin 被 ANSI(GBK) 解码把中文档案写坏（catalog.py 显式 UTF-8 +
+Studio 子进程统一 `PYTHONUTF8`，bytes-stdin 回归钉住），`h()` 的 `aria-*` 不反射成
+属性（改 setAttribute，全站可访问名从此真实）。确定性引擎/调度/门禁零改动。
+Studio `check` 141 模块 / 57 分片、`test:unit` **174/174**、`verify:api` **24/24**、
+`e2e` **53/53**、`selftest` **16/16**（10b 进程口径改准，只数本仓库 main.py 子进程）、
+`visual` **25/25**（基线含新弹窗页）。后端净增 **21** 例（含 API_ROUTES 探测参数化；
+flaky 1 例为环境噪音，单跑 4/4 绿），全量 **3677 passed / 0 failed / 6 skipped /
+0 error**（197 文件 / 50 批次 / 407.4s，明细见 §3.119）。
+
+**上一轮（2026-11-23）：R70 Orca 对标——任务级工作区隔离 + SOUL/MEMORY**
 —— 按 `https://github.com/stablyai/orca` 的差距矩阵（`docs/ORCA-BENCHMARK-2026-11-23.md`）
 落地两片，**均默认关闭、离线可测、不碰四条红线**：**O1** 给 agentic CLI 任务按
 `<run_ws>/tasks/<task_id>` 隔离工作区（进入前播种上游已交付产物、读回走同一 contextvar、
@@ -193,16 +210,16 @@ config 解析去重（R66e）、`main.py` 3388→~700 行拆进 `cli/` 九模块
 
 | 指标 | 当前值 |
 | --- | --- |
-| 全量测试 | **R70 后最新全量 3656 passed / 0 failed / 6 skipped / 0 error**（196 文件 / 49 批次 / 498.0s，Windows 本机 `scripts/test.py`；1 例进程被杀后隔离重试恢复，非回归）。N1-N2 后为 3632 passed（435.9s）；阶段 3 后为 3626（503.4s）；R69 后为 3612（530.5s）。6 个 skip 沿用跑器结果，其中 4 个 docker 真容器用例由 CI 覆盖 |
+| 全量测试 | **R71 后最新全量 3677 passed / 0 failed / 6 skipped / 0 error**（197 文件 / 50 批次 / 407.4s，Windows 本机 `scripts/test.py`，`.venv` Python 3.12；`test_default_export_does_not_emit_switches` 一轮噪音失败，单跑 + 跑器复检 4/4 全绿，判环境噪音与 R71 无关）。R70 后为 3656（196 文件 / 49 批次 / 498.0s）；N1-N2 后为 3632（435.9s）；阶段 3 后为 3626（503.4s）；R69 后为 3612（530.5s）。6 个 skip 沿用跑器结果，其中 4 个 docker 真容器用例由 CI 覆盖 |
 | 静态检查 | N1-N2 后重跑 `ruff check agentcrew/ tests/`：**All checks passed**；`mypy agentcrew`：**160 文件零错误**（Windows / Python 3.12.16） |
 | 预设样例 | 3 套（`todo` 混合并发 / `linear` 严格串行 / `hierarchy` 两层并行），均 0 失败 0 阻塞 |
 | 性能 | 峰值并发 1→2→4→4（= 图宽度），达效率 100%（理论上限 1.65×） |
 | 稳定性 | 同进程 20 连跑 20/20 成功，RSS −2.3%、句柄 +1、线程不增长 |
-| Studio | `npm run check` **139** 模块 / **56** 样式分片、`test:unit` **167/167**、`verify:api` **21/21**、electron `e2e` **52/52**（15 页导航 + 命令面板 + 通知中心 + 对话检索 + 供应商分层 + 工具试跑页头 + 任务详情产物摘要 + 产物操作条 + 快捷键录制 + 输出目录统计 + 事件范围筛选 + 定时任务表单与触发历史 + 侧栏折叠与开发者菜单 + 内联审批降级）、`selftest` **16/16**（15 页导航）、`visual` 基线重建后复检 **24/24**（§5 重建，见 §3.117；P2-P3 见 §3.116；N1-N2 见 §3.115） |
+| Studio | `npm run check` **141** 模块 / **57** 样式分片、`test:unit` **174/174**、`verify:api` **24/24**、electron `e2e` **53/53**（15 页导航 + 命令面板 + 通知中心 + 对话检索 + 供应商分层 + 工具试跑页头 + 任务详情产物摘要 + 产物操作条 + 快捷键录制 + 输出目录统计 + 事件范围筛选 + 定时任务表单与触发历史 + 侧栏折叠与开发者菜单 + 内联审批降级 + 人格记忆弹窗诚实降级）、`selftest` **16/16**（10b 进程口径只数本仓库 `main.py` 子进程）、`visual` 基线重建后复检 **25/25**（R71 重建，见 §3.119；§5 见 §3.117；P2-P3 见 §3.116；N1-N2 见 §3.115） |
 | 上线自检 | 本机可验 **9 项全通过**（doctor / 离线冒烟 / REST 认证 200·401 / `/metrics` / 无密钥退 3 / `clean` 干跑 / Studio 三连 / ruff+mypy）；目标机 10 项判据见 `docs/DEPLOY-CHECK-2026-11-13.md` |
 | 收尾 | 交付说明见 **`docs/CLOSURE-2026-11-13.md`**；B 类外部环境项 **5/5 全部闭环**；云主机真实部署验收 10 项中 **7 项闭环**（TLS/SSE、告警规则、日志、密钥、成本、webhook、备份），仅剩独立数据盘与两项 Docker 依赖（§3.77、`docs/DEPLOYMENT-VM-2026-11-13.md`） |
 | Git | `c9c4a60`（R61 真机修复）与 `c9cc47c`（R59–R61）均已推送到 `origin/master`，CI run **43453359080** / **43449592343** 的 **7 个 job 全部 success**（Python 3.10/3.11/3.12/3.13、Windows、Studio、Docker 真隔离）；`ebb9895`（R62）/ `8c6e411`（Studio V6-FE）/ `b712113`（桌面启动器）连同两笔状态回填已于 2026-11-14 推送到 `origin/master`（`92d3854..67aeda4`）；C10 `5cdeea8` 与状态回填 `d76d2ef` 同批推送，**2026-11-15 复核 CI run `43608513108`（head = `d76d2ef`）的 7 个 job 逐一 success**（Python 3.10/3.11/3.12/3.13、Windows·uv、Studio·Node 20、Sandbox·docker 真隔离），`Sync main` run `43608513094` success；上一批 `67aeda4` 的 run `43607497931` 亦 success。验收报告 `docs/ACCEPTANCE-2026-11-12.md`；真实模型评测历史证据为 23 条中 22 通过（`bench/eval-live-2026-11-13.md`，本次未重跑真实模型评测）。**2026-11-15 本轮两笔提交 `5e9bc70`（实现，26 文件 / +1866 −119）/ `bedb7e7`（状态回填）已推送到 `origin/master`**（`d76d2ef..bedb7e7`，`origin/main` 同哈希）；对应 CI run **`43712615843`** 结论 `success`、7 个 job 逐一 success，`Sync main` `43712615752` success |
-| 角色 | 8 个内置岗位角色 + 执行体（Agent Profile）可多绑；R70 起档案可配 `SOUL.md` / `MEMORY.md` 两份 Markdown companion（人格 / 长期记忆） |
+| 角色 | 8 个内置岗位角色 + 执行体（Agent Profile）可多绑；R70 起档案可配 `SOUL.md` / `MEMORY.md` 两份 Markdown companion（人格 / 长期记忆），R71 起 Studio 档案页可直接编辑（§3.119） |
 
 ```bash
 cd E:/agentcrew
@@ -4171,6 +4188,60 @@ build_messages 空态逐字与顺序 / YAML 保存不触碰）。受影响面定
 **未覆盖（诚实边界）**：真实 Claude Code / Codex 的隔离端到端（需本机 CLI + 登录，离
 线以 fake 子进程覆盖装配与读回全链）；git worktree 后端（O5，配 `workspace_repo` 后
 再叠加）；Studio 侧 SOUL/MEMORY 编辑与读取展示（O2-FE）。
+
+---
+
+### 3.119 R71 Studio O2-FE：人格/记忆编辑入口 + companion REST 契约（2026-12-02）
+
+**起点**：续接 2026-11-23 豆包中断的 R70 路线图。R70 收尾时工作区干净、四笔提交
+全部推送，中断点在「下一轮第一项」上——交接表与 §3.118 都点名 **O2-FE**（档案页
+读写 SOUL.md / MEMORY.md，契约先行），本轮即做该项。开工同时发现并处置了中断的
+环境损伤：`.venv-ci` 的基座解释器（豆包沙箱 Python 3.14）已消失、venv 不可救，
+本机测试统一改用 `.venv`（Python 3.12）；Studio 实际读的是 **userData** 里的
+settings.json（`%APPDATA%\AgentCrew Studio\settings.json`），其 `pythonCmd: "python"`
+指向无依赖的系统解释器，已改为 `.venv` 路径。
+
+**后端（契约先行，一片提交）**
+
+| 层 | 文件 | 改动 |
+|---|---|---|
+| 清单/契约 | `api/server.py` + `artifacts/contracts/openapi.yaml` | `GET/PUT /profiles/{key}/companion/{kind}` 进 `API_ROUTES` 与 paths；探测变量补 `{key}`（合法格式不存在的档案名）与 `{kind}`，test_api_contract 双向比对 + 真服务探测自动覆盖 |
+| RBAC | `api/rbac.py` | 读 `config:read`、写 `runs:admin`（写会改变所有后续 run 的提示词，与模型切换同级）；test_rbac 作用域表加两例 |
+| 服务 | `profiles/service.py` | `companion_document`：**原始全文** + chars/truncated/exists/path/profiles_dir（与注入侧 `read_companion` 分工：那侧截断且静默，这侧为人服务、读失败如实报错）；`save_companion`：>6000 字符**拒绝**、空文本合法=清空（空文件=关闭态）、覆盖前 `.bak`、`atomic_write_text` 写失败旧文件原样保留；`CompanionNotFoundError(ProfileStoreError)` 让 API 层能分 404/400 |
+| 端点 | `api/server.py` | GET/PUT 各按段分发的两个 handler：无 Settings 一律 503；body 非对象 / text 非字符串 400；非法 key/kind 400；档案不存在 404 |
+
+**Studio（一片提交）**：`lib/profile-companion.js`（纯函数：字数/超限/空态、
+保存前本地拦截、错误解释文案）+ `features/profiles/companion.js`（双页签弹窗，
+脏标记、超限拦保存、**一份都读不到→横幅解释 + 禁用编辑**，读成功才放开）+
+卡片「人格与记忆」按钮 + `profiles-companion.css` 分片；`verify:api` 加 companion
+读/存/超限三断言（顺带修掉脚本里 `saved` 重名导致的加载崩溃），e2e 加 2c4：临时
+档案 → 卡片入口 → 演示态诚实降级 → 删除并还原 agents.d。
+
+**顺带修掉的既有缺陷（一片提交）**
+
+| 缺陷 | 根因与位置 | 修法 |
+|---|---|---|
+| 中文档案经 stdin 写坏 | 中文 Windows 上 Python 默认用 ANSI(GBK) 解码管道 stdin，UTF-8 字节被解成孤立代理对，YAML 只报「unacceptable character」；此前 .venv-ci（3.14）环境掩盖了它。`cli/catalog.py` | 新增 `_read_stdin_utf8()`：读 `sys.stdin.buffer` 按 **utf-8-sig** 显式解码，`agents --save -` 与 `flows validate -` 两处接入；Studio `main.js` 全部 Python 子进程注入 `PYTHONUTF8=1 + PYTHONIOENCODING=utf-8`（stdout/stderr 方向兜底）；`test_profile_store` 加 bytes-stdin 回归（清掉 PYTHONUTF8 模拟最坏宿主） |
+| `aria-*` 不反射成属性 | `lib/dom.js` 的 `h()` 对非 on/data 键走 `el[k]=v`，Chromium 实测 `el['aria-label']='X'` 只是 expando，属性不存在——屏幕阅读器与 `[aria-xxx]` 选择器都看不见 | `aria-` 前缀键改走 `setAttribute`（实测数据见本轮：`{attr:null, sel:false}`）；e2e 选择器改用稳定反射的 `title` |
+| selftest 10b 永远误报 | 用 tasklist 数**全机** python.exe——机器上并发跑着无关 Python（如另一项目的评测进程）时必炸 | 按命令行只数本仓库 `main.py` 子进程（PowerShell CIM，失败回落 tasklist）；其它 python 如实报数不计入断言 |
+
+**验证**：`tests/test_profile_companion_api.py` **15 例**（服务层 8：缺失/往返与
+.bak/清空=关闭态/超限拒写旧文件不动/超长仍全文+标记/未知 key 与非法输入分流/
+不可读如实报错/目录回落 agents.d；HTTP 层 6：形状/往返/超限 400/坏 body 400/
+404 与 400 分流/503；RBAC 1：viewer·operator·admin 三密钥矩阵）+ `test_rbac` 表
+两例 + `test_profile_store` bytes-stdin 一例 + `test_api_contract` 探测参数化随
+API_ROUTES 自动 +4 + Studio 单测七例。定向回归 **146 + 25 + 68 passed**；`ruff`
+全绿；`mypy agentcrew` **160 文件零错误**；架构护栏 26 例通过；Studio 六件套见 §0；
+全量 **3677 passed / 0 failed / 6 skipped / 0 error**（197 文件 / 50 批次 / 407.4s；
+`test_default_export_does_not_emit_switches` 一轮噪音失败，单跑 + 跑器复检 4/4 全绿
+——机器上有并发评测进程，判环境噪音，与本轮改动无涉）。
+
+**提交链**：后端契约片 → 编码/aria 修复片 → Studio 弹窗片 → 本文回填。
+
+**未覆盖（诚实边界）**：companion 弹窗未做 Markdown 预览渲染（刻意保持纯文本编辑，
+与 orca 的「plain files」心智一致）；O3（GitHub 事件触发，需真实 webhook 联调）与
+O4（行级批注返工，动审批状态机）仍按计划留作后续轮；SDK 未封装新端点（R21 契约
+守卫下纯增量，随时可补）。
 
 ---
 
