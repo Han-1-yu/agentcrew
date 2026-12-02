@@ -12,6 +12,10 @@ function h(tag, props, ...children) {
     if (k === 'class') el.className = v;
     else if (k === 'style') el.setAttribute('style', v);
     else if (k.startsWith('data-')) el.setAttribute(k, v);
+    // aria-* 必须反射成属性：`el['aria-label'] = …` 这种连字符属性名只是在对象
+    // 上挂了个 expando（Chromium 实测 getAttribute 为 null），屏幕阅读器和
+    // [aria-xxx] 选择器都看不见它。
+    else if (k.startsWith('aria-')) el.setAttribute(k, v);
     else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else el[k] = v;
   }

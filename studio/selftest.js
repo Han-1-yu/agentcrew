@@ -261,19 +261,35 @@ function run(win) {
     }
     await sleep(8000); // 给 mock 进程足够时间退出（cancelOffline 是优雅取消）
 
-    // OS 级验证：无僵尸 python 进程
+    // OS 级验证：无僵尸 python 进程。
+    // R71 修正：此前用 tasklist 数「全机 python.exe」——机器上只要并发跑着与
+    // Studio 无关的 Python（评测/训练），这条永远误判。改为按命令行只数
+    // 本仓库 `main.py` 的 CLI 子进程（真正的归属对象）；其它 python 如实
+    // 报数但不计入断言。
     const { execSync } = require('child_process');
     let pyCount = -1;
+    let pyForeign = 0;
     try {
-      pyCount = execSync('tasklist /FI "IMAGENAME eq python.exe" /FO CSV /NH', { encoding: 'utf8' })
-        .trim().split('\n').filter((l) => l.includes('python')).length;
-    } catch (e) { console.log('tasklist 失败', e.message); }
+      const out = execSync(
+        'powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \\"name=\'python.exe\'\\" | ForEach-Object { $_.CommandLine }"',
+        { encoding: 'utf8', timeout: 20000 });
+      const lines = out.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      pyCount = lines.filter((l) => /(^|["'\s])main\.py(\s|$)/.test(l)).length;
+      pyForeign = lines.length - pyCount;
+    } catch (e) {
+      console.log('powershell 进程查询失败，回落 tasklist 全机口径:', e.message);
+      try {
+        pyCount = execSync('tasklist /FI "IMAGENAME eq python.exe" /FO CSV /NH', { encoding: 'utf8' })
+          .trim().split('\n').filter((l) => l.includes('python')).length;
+      } catch (e2) { console.log('tasklist 失败', e2.message); }
+    }
     let zombies = 0;
     for (const rec of globalThis.__procs.values()) {
       if (rec.proc && rec.proc.exitCode === null) zombies += 1;
     }
     check('10b. 取消后进程终止、无僵尸', pyCount === 0 && zombies === 0,
-      `状态 ${cancelStatus}，OS python 进程 ${pyCount} 个，内部 procs 僵尸 ${zombies} 个`);
+      `状态 ${cancelStatus}，本仓库 main.py 进程 ${pyCount} 个`
+      + `（机器上其它 python ${pyForeign} 个，不计入），内部 procs 僵尸 ${zombies} 个`);
     await shot('10-取消后');
 
     // ── 汇总 ──

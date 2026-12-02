@@ -218,11 +218,18 @@ function projectVenvPython() {
   return candidates.find((file) => fs.existsSync(file)) || '';
 }
 
+// 子进程 Python 的 stdio 一律按 UTF-8：中文 Windows 默认 ANSI 代码页（GBK），
+// stdin 里的中文档案文本会被解成乱码 / 孤立代理对，stderr 的中文错误同样会花。
+// CLI 侧虽已显式按 UTF-8 解码 stdin（catalog.py），stdout/stderr 方向仍靠这里兜底。
+function pythonEnv() {
+  return { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' };
+}
+
 function pythonSpawnSpec(extraArgs) {
   // pythonCmd 允许带前缀参数（如 "py -3"），整体按空白拆分
   const cmd = settings.pythonCmd || projectVenvPython() || 'python';
   const parts = cmd.split(/\s+/);
-  return { cmd: parts[0], args: [...parts.slice(1), 'main.py', ...extraArgs] };
+  return { cmd: parts[0], args: [...parts.slice(1), 'main.py', ...extraArgs], env: pythonEnv() };
 }
 
 /**
@@ -243,7 +250,7 @@ function runCli(args, { timeoutMs = 15000, input = null } = {}) {
       resolve({ status: -1, stdout: '', stderr: String((e && e.message) || e) });
       return;
     }
-    const child = spawn(spec.cmd, spec.args, { cwd: settings.repoRoot, windowsHide: true });
+    const child = spawn(spec.cmd, spec.args, { cwd: settings.repoRoot, windowsHide: true, env: spec.env });
     let stdout = '';
     let stderr = '';
     let settled = false;
@@ -526,7 +533,7 @@ function spawnCli(kind, args, outputDir, extraEnv) {
         cwd: settings.repoRoot,
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],
-        env: extraEnv ? Object.assign({}, process.env, extraEnv) : undefined,
+        env: Object.assign(pythonEnv(), extraEnv || {}),
       });
     } catch (e) {
       scheduleFallback(`spawn 抛错：${e.message}`);
@@ -1100,7 +1107,7 @@ function registerIpc() {
     try {
       const spec = pythonSpawnSpec(['agents', '--json']);
       const stdout = await new Promise((resolve, reject) => {
-        const child = spawn(spec.cmd, spec.args, { cwd: settings.repoRoot, windowsHide: true });
+        const child = spawn(spec.cmd, spec.args, { cwd: settings.repoRoot, windowsHide: true, env: spec.env });
         let out = '', err = '';
         child.stdout.on('data', (d) => { out += d.toString('utf8'); });
         child.stderr.on('data', (d) => { err += d.toString('utf8'); });

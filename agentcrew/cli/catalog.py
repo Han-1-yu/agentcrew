@@ -21,6 +21,17 @@ from agentcrew.runtime.guidance import GuidanceStore
 from agentcrew.utils.clock import format_local, parse_stamp, utc_now
 
 
+def _read_stdin_utf8() -> str:
+    """读全 stdin 并按 UTF-8 显式解码（``--save -`` / ``validate -`` 共用）。
+
+    Windows 上 ``sys.stdin.read()`` 用 ANSI 代码页（中文机器是 GBK）：Studio
+    把含中文档案文本经子进程 stdin 传进来会被解成乱码 / 孤立代理对，YAML 层
+    只报「unacceptable character」——错误离根因很远。自己按字节解码，与宿主
+    代码页无关；``utf-8-sig`` 顺带容忍编辑器写入的 BOM。
+    """
+    return sys.stdin.buffer.read().decode("utf-8-sig", errors="replace")
+
+
 def _cmd_guide(args: argparse.Namespace) -> int:
     """C10：在另一个进程里对正在跑的 run 说一句话（切片二：定向 / 过期 / 撤回 / 压缩）。
 
@@ -321,7 +332,7 @@ def _cmd_flow(args: argparse.Namespace) -> int:
 
     # validate
     try:
-        text = sys.stdin.read() if args.file == "-" else Path(args.file).read_text(
+        text = _read_stdin_utf8() if args.file == "-" else Path(args.file).read_text(
             encoding="utf-8")
     except OSError as exc:
         return _fail(f"读不到流程文件：{exc}")
@@ -622,7 +633,7 @@ def _cmd_agents(args: argparse.Namespace) -> int:
     if getattr(args, "save", None):
         source = "<stdin>" if args.save == "-" else str(args.save)
         try:
-            text = (sys.stdin.read() if args.save == "-"
+            text = (_read_stdin_utf8() if args.save == "-"
                     else Path(args.save).read_text(encoding="utf-8"))
         except OSError as exc:
             return _fail(f"无法读取档案文件：{exc}")

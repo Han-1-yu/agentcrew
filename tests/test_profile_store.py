@@ -427,3 +427,30 @@ def test_cli_save_check_usage_delete(tmp_path: Path):
     removed = _run_cli(["agents", "--delete", "fast-writer", "--json"], config)
     assert removed.returncode == 0, removed.stderr
     assert Path(json.loads(removed.stdout)["trash"]).is_file()
+
+
+def test_cli_save_stdin_is_utf8_regardless_of_locale(tmp_path: Path):
+    """R71：管道 stdin 的中文文本不受宿主 ANSI 代码页影响。
+
+    Studio 的子进程 stdin 是裸 UTF-8 字节；中文 Windows 上 Python 默认用
+    ANSI（GBK）解码 stdin，YAML 层只会报「unacceptable character」，错误
+    离根因很远。这里显式清掉 PYTHONUTF8 / PYTHONIOENCODING（最坏宿主），并
+    以 **bytes** 传入 stdin（绕开测试进程自身的文本编码转换），钉死
+    catalog.py 自己按 UTF-8 解码这条路径。
+    """
+    config = tmp_path / "agentcrew.yaml"
+    config.write_text("config_version: 1\n", encoding="utf-8")
+    env = dict(os.environ)
+    env["AGENTCREW_CONFIG"] = str(config)
+    env.pop("AGENTCREW_OUTPUT_DIR", None)
+    env.pop("PYTHONUTF8", None)
+    env.pop("PYTHONIOENCODING", None)
+    payload = json.dumps(
+        {"key": "cn-probe", "title": "中文标题", "description": "含中文的档案"},
+        ensure_ascii=False).encode("utf-8")
+    saved = subprocess.run(
+        [sys.executable, str(ROOT / "main.py"), "agents", "--save", "-", "--json"],
+        cwd=str(ROOT), env=env, input=payload, capture_output=True, timeout=120)
+    assert saved.returncode == 0, saved.stderr.decode("utf-8", "replace")
+    body = (tmp_path / "agents.d" / "cn-probe.yaml").read_text(encoding="utf-8")
+    assert "中文标题" in body and "含中文的档案" in body
